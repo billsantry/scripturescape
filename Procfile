@@ -1,1 +1,1 @@
-web: gunicorn app:app --worker-class=gevent --timeout 60
+web: gunicorn app:app -w 2 --bind=0.0.0.0 --timeout 180

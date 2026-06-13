@@ -93,7 +93,7 @@ def generate_scripture(prompt: str) -> tuple[str, str]:
     return verse, commentary
 
 
-# ── Image generation (DALL·E 3) ────────────────────────────────────────────────
+# ── Image generation (GPT Image 2) ────────────────────────────────────────────────
 
 PALETTES = [
     "warm pastel washes",
@@ -145,7 +145,7 @@ def generate_image(scene: str, scripture: str, size: str = "1024x1024") -> str:
     # ✨ Reinforce visual-only output
     prompt += " Clarity is visual, not textual. No written or readable elements should appear."
 
-    resp = client.images.generate(model="dall-e-3", prompt=prompt, n=1, size=size)
+    resp = client.images.generate(model="gpt-image-2", prompt=prompt, n=1, size=size)
     item = resp.data[0]
     url = getattr(item, "url", None) or item.get("url")
     if url and url.startswith("http"):
