@@ -1,4 +1,6 @@
 import os
+import io
+import uuid
 import logging
 import base64
 import json
@@ -161,10 +163,27 @@ def generate_image(scene: str, scripture: str, size: str = "1024x1024") -> str:
 
 # ── Download and watermark image ──────────────────────────────
 
+def _prune_old_images(static_dir: str, keep: int = 20) -> None:
+    """Keep static/ bounded: retain only the most recent `keep` generated images."""
+    try:
+        imgs = [
+            os.path.join(static_dir, f)
+            for f in os.listdir(static_dir)
+            if f.startswith("image_") and f.endswith(".png")
+        ]
+        imgs.sort(key=os.path.getmtime, reverse=True)
+        for old in imgs[keep:]:
+            try:
+                os.remove(old)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
 def download_and_watermark(src: str) -> str:
     static_dir = os.path.join(BASE_DIR, "static")
     os.makedirs(static_dir, exist_ok=True)
-    raw_path = os.path.join(static_dir, "raw.png")
 
     if src.startswith("http"):
         r = requests.get(src)
@@ -173,10 +192,8 @@ def download_and_watermark(src: str) -> str:
     else:
         data = base64.b64decode(src.split(",", 1)[1])
 
-    with open(raw_path, "wb") as f:
-        f.write(data)
-
-    img = Image.open(raw_path).convert("RGBA")
+    # Read from memory (no shared raw.png on disk that concurrent requests clobber).
+    img = Image.open(io.BytesIO(data)).convert("RGBA")
     overlay = Image.new("RGBA", img.size, (255, 255, 255, 0))
     draw = ImageDraw.Draw(overlay)
 
@@ -192,9 +209,15 @@ def download_and_watermark(src: str) -> str:
     draw.text((x, y), text, font=font, fill=(255, 255, 255, 128))
 
     combined = Image.alpha_composite(img, overlay).convert("RGB")
-    final_path = os.path.join(static_dir, "image.png")
-    combined.save(final_path, "PNG")
-    return url_for("static", filename="image.png")
+
+    # Unique filename per generation: the URL changes every time, so the browser
+    # can't serve a stale cached image, and concurrent requests never overwrite
+    # a single shared file.
+    filename = f"image_{uuid.uuid4().hex}.png"
+    combined.save(os.path.join(static_dir, filename), "PNG")
+    _prune_old_images(static_dir, keep=20)
+
+    return url_for("static", filename=filename)
 
 # ── Flask route ────────────────────────────────────
 
