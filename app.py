@@ -147,10 +147,13 @@ def generate_image(scene: str, scripture: str, size: str = "1024x1024") -> str:
 
     resp = client.images.generate(model="gpt-image-2", prompt=prompt, n=1, size=size)
     item = resp.data[0]
-    url = getattr(item, "url", None) or item.get("url")
+    # resp.data[0] is a pydantic Image object, not a dict, so use getattr only
+    # (the old `or item.get(...)` fallback crashed: gpt-image-2 returns no url,
+    # which made the broken .get() branch execute). gpt-image-2 returns b64_json.
+    url = getattr(item, "url", None)
     if url and url.startswith("http"):
         return url
-    b64 = getattr(item, "b64_json", None) or item.get("b64_json")
+    b64 = getattr(item, "b64_json", None)
     if b64:
         return f"data:image/png;base64,{b64}"
     raise RuntimeError("No usable image data returned by OpenAI.")
